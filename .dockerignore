@@ -1,0 +1,10 @@
+.venv/
+.venv-doc/
+.git/
+__pycache__/
+*.pyc
+tests/
+.scratch/
+.bootstrap/
+.pytest_cache/
+*.md
