@@ -6,20 +6,21 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from .engine import BacktestError, run_backtest
-from .schemas import SAMPLE_REQUEST, BacktestRequest
+from .replay_engine import run_replay
+from .schemas import (REPLAY_SAMPLE_REQUEST, SAMPLE_REQUEST, BacktestRequest,
+                      ReplayRequest)
 
 app = FastAPI(
-    title="同价撤单重挂成交差异回测",
-    version="1.0.0",
+    title="同价撤单重挂成交差异回测 / 现金盘口回放",
+    version="1.1.0",
     description=(
-        "给定买价期初挂量与最多 80 条有序合成记录，比较试买单 **原地等待** 与 "
-        "在指定记录后 **撤下余单重排队尾** 两种挂法的累计成交手数差。\n\n"
-        "- 历史新增排队尾，历史挂量上限 20 手；试买单 1..5 手。\n"
-        "- 主动卖出从历史队首扣足整笔卖量；超过试单前方挂量的部分成交试单。\n"
-        "- 历史撤单可从任意排位扣量，两种挂法共用同一份撤单分配；"
-        "接口枚举全部合法分配，返回成交差（原单 - 重挂）的精确上下界，"
-        "并附可复算的撤单分配与逐笔成交明细。\n"
-        "- 历史挂量超 20 手或被扣成负数时以 400 退回请求。"
+        "两个离线接口，共用“单价盘口 + 历史记录 + 20 手上限”的建模约定。\n\n"
+        "**POST /backtest** — 比较试买单 *原地等待* 与在指定记录后 *撤下余单重排队尾* "
+        "两种挂法的累计成交手数差，返回精确上下界。\n\n"
+        "**POST /replay** — 现金盘口回放：给定每手买价（整数分）与期初现金，"
+        "按挂单块指定每笔历史撤单，并可在任意记录结束后报单 / 申请撤单 / 确认撤单。"
+        "返回报撤结果、逐笔成交（卖出前队列、历史 FIFO 扣减、试单成交）"
+        "与各步可用 / 冻结 / 已花现金；现金恒等式超限时以 400 退回。"
     ),
 )
 
@@ -53,3 +54,15 @@ def sample():
 def backtest(req: BacktestRequest):
     """运行离线回测，返回成交手数差的精确上下界及复算明细。"""
     return run_backtest(req)
+
+
+@app.get("/replay/sample", tags=["replay"])
+def replay_sample():
+    """可直接 POST 到 /replay 的现金盘口回放样例请求体。"""
+    return REPLAY_SAMPLE_REQUEST
+
+
+@app.post("/replay", tags=["replay"])
+def replay(req: ReplayRequest):
+    """现金盘口回放：历史记录 + 按块撤单 + 试单报撤，返回成交与现金账本。"""
+    return run_replay(req)
